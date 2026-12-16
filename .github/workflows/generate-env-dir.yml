@@ -46,6 +46,25 @@ jobs:
           ref: ${{ inputs.STRAIN_REPOSITORY_BRANCH }}
           ssh-key: ${{ inputs.STRAIN_REPOSITORY != github.repository && secrets.SSH_PRIVATE_KEY || '' }}
 
+      - name: Resolve Launchpad workflow ref
+        id: launchpad-ref
+        run: |
+          set -euo pipefail
+          # owner/repo/.github/workflows/file.yml@refs/heads/main
+          workflow_ref="${GITHUB_WORKFLOW_REF-}"
+          ref="${workflow_ref#*@}"
+          if [ -z "${ref}" ]; then
+            ref="main"
+          fi
+          echo "ref=${ref}" >> "${GITHUB_OUTPUT}"
+
+      - name: Checkout workflow scripts
+        uses: actions/checkout@v4
+        with:
+          repository: open-craft/launchpad-cluster-template
+          ref: ${{ steps.launchpad-ref.outputs.ref }}
+          path: workflow-scripts
+
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -80,6 +99,12 @@ jobs:
         run: |
           pip install git+https://github.com/open-craft/tutor-contrib-picasso@kaustav/fix_tutor_main_compatibility
           tutor plugins enable picasso
+
+      - name: Pin permissions image for nightly Tutor refs
+        run: |
+          set -euo pipefail
+          python workflow-scripts/.github/workflows/scripts/permissions_image.py \
+            --config-file "instances/${{ inputs.INSTANCE_NAME }}/config.yml"
 
       - name: Update config and generate env directory
         working-directory: instances/${{ inputs.INSTANCE_NAME }}

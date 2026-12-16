@@ -57,6 +57,17 @@ tutor images build --no-cache openedx   # or mfe
 
 _Do not push an image to the GHCR registry as that can cause confusion._
 
+## Permissions image
+
+The permissions image sets file ownership for Redis, Meilisearch, and other data volumes. It is the stock Docker Hub image `overhangio/openedx-permissions`, not an image Picasso builds.
+
+`DOCKER_REGISTRY` stays the GHCR hostname (`ghcr.io`) because image names and pull-secret keys use it as a host. Tutor would otherwise join that value directly to `overhangio/openedx-permissions`, producing `ghcr.iooverhangio/openedx-permissions`. `config.yml` pins the full image instead:
+
+- **Release refs.** `DOCKER_IMAGE_PERMISSIONS` is `docker.io/overhangio/openedx-permissions:{{ TUTOR_VERSION.lstrip('v') }}`. `v21.0.9` and `21.0.9` both pull tag `21.0.9`. Regenerating the env after a Tutor bump updates the tag.
+- **`main`, `master`, and `nightly`.** Those git refs are not published tags. The env workflow installs that Tutor ref and, when the permissions image is unset or still tagged with the git ref, sets `docker.io/overhangio/openedx-permissions:<package version>-main` (for example `23.0.0-main`). A concrete Docker Hub pin is left as written.
+
+Existing instances need this key added before the next env render. Keep `DOCKER_REGISTRY` as the hostname. Image names and pull-secret keys use that host, and the permissions image is published on Docker Hub.
+
 ## Image Sources
 
 - **Open edX core** - Built from the repository and version specified in config (e.g. `EDX_PLATFORM_REPOSITORY`, `EDX_PLATFORM_VERSION`).

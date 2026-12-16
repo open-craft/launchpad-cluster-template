@@ -18,6 +18,18 @@ Picasso may overwrite parts of `config.yml` (e.g. image tags) when building imag
 
 Regenerate manifests with Tutor from the instance config and commit the result to the cluster repo so ArgoCD can sync.
 
+## Permissions image
+
+`DOCKER_REGISTRY` is the registry hostname, such as `ghcr.io`, with no trailing slash. Open edX and MFE image names and the image pull secret use that hostname. Tutor also prefixes `DOCKER_REGISTRY` onto `overhangio/openedx-permissions` and expects the trailing slash. New instances therefore set `DOCKER_IMAGE_PERMISSIONS` to the Docker Hub image:
+
+```yaml
+DOCKER_IMAGE_PERMISSIONS: "docker.io/overhangio/openedx-permissions:{{ TUTOR_VERSION.lstrip('v') }}"
+```
+
+A release ref `v22.0.1` pulls `docker.io/overhangio/openedx-permissions:22.0.1`. Bumping `TUTOR_VERSION` and regenerating the env updates that tag. `main`, `master`, and `nightly` are not Docker Hub tags. Env generation rewrites those to `<installed Tutor version>-main`, for example `docker.io/overhangio/openedx-permissions:23.0.0-main`, unless the instance already pins a concrete tag.
+
+Instances created before this pin need the same key in `config.yml` before the next env render. Until then, Tutor renders `ghcr.iooverhangio/openedx-permissions:<tutor ref>` and Redis and Meilisearch init containers fail to pull it.
+
 ## Object Storage
 
 New instances use [tutor-contrib-s3](https://github.com/cleura/tutor-contrib-s3) settings as the single storage config surface. The same keys configure Open edX uploads and Launchpad’s bucket create/delete workflows.
