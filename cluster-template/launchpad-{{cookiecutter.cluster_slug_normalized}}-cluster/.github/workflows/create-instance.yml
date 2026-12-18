@@ -51,7 +51,7 @@ jobs:
     permissions:
       contents: write
     name: Create Instance
-    uses: open-craft/launchpad-cluster-template/.github/workflows/create-instance.yml@8d7a7e885bb49d4c8aa3a4f909e416a7e9de1120 # main
+    uses: open-craft/launchpad-cluster-template/.github/workflows/create-instance.yml@894dae79361b49845b110f3beb61cee4a360f315 # main
     secrets:
       TERRAFORM_SECRETS: "{% raw %}${{ secrets.TERRAFORM_SECRETS }}{% endraw %}"
       LAUNCHPAD_DOCKER_REGISTRY_CREDENTIALS: "{% raw %}${{ secrets.LAUNCHPAD_DOCKER_REGISTRY_CREDENTIALS }}{% endraw %}"
