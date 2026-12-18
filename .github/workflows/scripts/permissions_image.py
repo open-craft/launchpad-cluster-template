@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Pin the Open edX permissions image for nightly Tutor git refs.
+"""Keep the Open edX permissions image in step with the instance Tutor ref.
 
-Release refs keep the config expression, which strips a leading ``v`` from
-``TUTOR_VERSION`` when Tutor renders it. ``main``, ``master``, and ``nightly``
-are not Docker Hub tags. For those refs this script sets::
+``main``, ``master``, and ``nightly`` are not Docker Hub tags. For those refs
+this script sets::
 
     docker.io/overhangio/openedx-permissions:<installed-tutor-version>-main
 
-An explicit image whose tag is not the git ref is left unchanged.
+Release refs start from a config expression that strips a leading ``v`` from
+``TUTOR_VERSION``. ``tutor config save`` may replace it with the rendered value,
+so this script updates that value when ``TUTOR_VERSION`` changes.
+
+Version tags on the standard repository are treated as generated. To override
+the image, use another repository, a non-version tag, or a digest.
 
 Usage:
     python permissions_image.py \\
@@ -18,27 +22,40 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import re
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 import yaml
 
 PERMISSIONS_IMAGE_KEY = "DOCKER_IMAGE_PERMISSIONS"
-PERMISSIONS_REPOSITORY = "docker.io/overhangio/openedx-permissions"
+STOCK_IMAGE_NAME = "overhangio/openedx-permissions"
+PERMISSIONS_REPOSITORY = f"docker.io/{STOCK_IMAGE_NAME}"
 NIGHTLY_REFS = frozenset({"main", "master", "nightly"})
+RELEASE_REF = re.compile(r"v?\d+\.\d+\.\d+")
+GENERATED_PIN = re.compile(
+    rf"{re.escape(PERMISSIONS_REPOSITORY)}:v?\d+\.\d+\.\d+(-main)?"
+)
 
 
 def permissions_image(package_version: str) -> str:
     """Return the Docker Hub nightly permissions image for a Tutor version."""
 
-    cleaned = package_version.strip()
-    if cleaned.startswith("v") and len(cleaned) > 1 and cleaned[1].isdigit():
-        cleaned = cleaned[1:]
-
+    cleaned = strip_version_prefix(package_version)
     if not cleaned:
         raise ValueError("Tutor package version is empty")
 
     return f"{PERMISSIONS_REPOSITORY}:{cleaned}-main"
+
+
+def strip_version_prefix(value: str) -> str:
+    """Drop the leading ``v`` of a version such as ``v22.0.1``."""
+
+    cleaned = value.strip()
+    if cleaned.startswith("v") and cleaned[1:2].isdigit():
+        return cleaned[1:]
+
+    return cleaned
 
 
 def image_tag(image: str) -> str:
@@ -51,21 +68,40 @@ def image_tag(image: str) -> str:
     return text.rsplit(":", 1)[1].strip()
 
 
-def should_pin_nightly(tutor_ref: str, current: str | None) -> bool:
-    """Return whether a nightly ref still needs a concrete permissions image."""
+def is_generated_pin(image: str) -> bool:
+    """Return whether an image looks like a pin written by Tutor or this script.
+
+    ``tutor config save`` replaces the config expression with its rendered
+    value, so a version tag on the standard repository is treated as generated
+    and follows ``TUTOR_VERSION``. Other repositories, other tags, and digests
+    are manual overrides.
+    """
+
+    return GENERATED_PIN.fullmatch(image.strip()) is not None
+
+
+def resolve_image(
+    tutor_ref: str, current: str | None, package_version: str
+) -> str | None:
+    """Return the image to write, or None when the current value should stay."""
 
     ref = tutor_ref.strip().strip("'\"")
-    if ref not in NIGHTLY_REFS:
-        return False
+    text = (current or "").strip()
 
-    if current is None or str(current).strip() == "":
-        return True
+    if ref in NIGHTLY_REFS:
+        # Match on the image name alone, because Tutor may have joined it to a
+        # registry hostname without a slash.
+        unresolved = STOCK_IMAGE_NAME in text and (
+            ("{{" in text and "TUTOR_VERSION" in text) or image_tag(text) == ref
+        )
+        if not text or unresolved or is_generated_pin(text):
+            return permissions_image(package_version)
+        return None
 
-    text = str(current).strip()
-    if "{{" in text and "TUTOR_VERSION" in text:
-        return True
+    if RELEASE_REF.fullmatch(ref) and is_generated_pin(text):
+        return f"{PERMISSIONS_REPOSITORY}:{strip_version_prefix(ref)}"
 
-    return image_tag(text) == ref
+    return None
 
 
 def render_permissions_pin(config_text: str, image: str) -> str:
@@ -75,7 +111,11 @@ def render_permissions_pin(config_text: str, image: str) -> str:
     pinned = f'{PERMISSIONS_IMAGE_KEY}: "{image}"'
     for index, line in enumerate(lines):
         if line.startswith(f"{PERMISSIONS_IMAGE_KEY}:"):
-            lines[index] = pinned
+            # YAML dumpers fold long values onto indented continuation lines.
+            end = index + 1
+            while end < len(lines) and lines[end].startswith((" ", "\t")):
+                end += 1
+            lines[index:end] = [pinned]
             return _join_lines(lines, config_text)
 
     for index, line in enumerate(lines):
@@ -88,7 +128,7 @@ def render_permissions_pin(config_text: str, image: str) -> str:
 
 
 def update_config(config_path: Path, package_version: str) -> bool:
-    """Pin the permissions image when the Tutor ref is a nightly git ref.
+    """Update the permissions image when it no longer matches the Tutor ref.
 
     Returns:
         True when ``config_path`` was modified.
@@ -102,10 +142,11 @@ def update_config(config_path: Path, package_version: str) -> bool:
     tutor_ref = str(data.get("TUTOR_VERSION") or "")
     current = data.get(PERMISSIONS_IMAGE_KEY)
     current_image = None if current is None else str(current)
-    if not should_pin_nightly(tutor_ref, current_image):
+    image = resolve_image(tutor_ref, current_image, package_version)
+    if image is None or image == current_image:
         return False
 
-    updated = render_permissions_pin(config_text, permissions_image(package_version))
+    updated = render_permissions_pin(config_text, image)
     config_path.write_text(updated, encoding="utf-8")
     return True
 
@@ -126,8 +167,8 @@ def parse_args() -> argparse.Namespace:
 
     parser = argparse.ArgumentParser(
         description=(
-            "Pin DOCKER_IMAGE_PERMISSIONS to the Docker Hub nightly tag "
-            "when TUTOR_VERSION is main, master, or nightly."
+            "Keep DOCKER_IMAGE_PERMISSIONS on the Docker Hub tag that "
+            "matches TUTOR_VERSION."
         )
     )
     parser.add_argument(
@@ -148,7 +189,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
-    """Update config.yml when the Tutor git ref is nightly."""
+    """Update config.yml when the permissions image is out of date."""
 
     args = parse_args()
     package_version = args.tutor_package_version or installed_tutor_version()

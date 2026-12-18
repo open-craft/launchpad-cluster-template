@@ -26,7 +26,9 @@ Regenerate manifests with Tutor from the instance config and commit the result t
 DOCKER_IMAGE_PERMISSIONS: "docker.io/overhangio/openedx-permissions:{{ TUTOR_VERSION.lstrip('v') }}"
 ```
 
-A release ref `v22.0.1` pulls `docker.io/overhangio/openedx-permissions:22.0.1`. Bumping `TUTOR_VERSION` and regenerating the env updates that tag. `main`, `master`, and `nightly` are not Docker Hub tags. Env generation rewrites those to `<installed Tutor version>-main`, for example `docker.io/overhangio/openedx-permissions:23.0.0-main`, unless the instance already pins a concrete tag.
+A release ref `v22.0.1` pulls `docker.io/overhangio/openedx-permissions:22.0.1`. `main`, `master`, and `nightly` are not Docker Hub tags. Env generation rewrites those to `<installed Tutor version>-main`, for example `docker.io/overhangio/openedx-permissions:23.0.0-main`.
+
+`tutor config save` can replace the expression with the rendered tag. Env generation therefore treats any version tag on `docker.io/overhangio/openedx-permissions` (`22.0.1`, `23.0.0-main`) as generated, and updates it when `TUTOR_VERSION` or the installed Tutor version changes. To pin a different image, use another repository, a non-version tag, or a digest.
 
 Instances created before this pin need the same key in `config.yml` before the next env render. Until then, Tutor renders `ghcr.iooverhangio/openedx-permissions:<tutor ref>` and Redis and Meilisearch init containers fail to pull it.
 
