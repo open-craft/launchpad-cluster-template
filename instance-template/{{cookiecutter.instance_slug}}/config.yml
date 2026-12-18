@@ -6,6 +6,10 @@ MFE_DOCKER_IMAGE: "{{ cookiecutter.docker_registry }}/{{ cookiecutter.cluster_re
 DOCKER_IMAGE_OPENEDX: "{{ cookiecutter.docker_registry }}/{{ cookiecutter.cluster_repository_owner }}/{{ cookiecutter.cluster_repository_name }}:{{ cookiecutter.instance_slug }}-openedx"
 DOCKER_IMAGE_OPENEDX_DEV: "{{ cookiecutter.docker_registry }}/{{ cookiecutter.cluster_repository_owner }}/{{ cookiecutter.cluster_repository_name }}:{{ cookiecutter.instance_slug }}-openedx-dev"
 DOCKER_REGISTRY: "{{ cookiecutter.docker_registry }}"
+# Published on Docker Hub. Tutor would prefix DOCKER_REGISTRY, which is the
+# GHCR hostname and has no trailing slash. Release tags drop a leading "v".
+# Env generation keeps version tags on this repository in step with TUTOR_VERSION.
+DOCKER_IMAGE_PERMISSIONS: "{% raw %}docker.io/overhangio/openedx-permissions:{{ TUTOR_VERSION.lstrip('v') }}{% endraw %}"
 DRYDOCK_INIT_JOBS: true
 DRYDOCK_INIT_JOBS_EXCLUDED:
 - mysql-job
