@@ -1,15 +1,9 @@
 # Instance Maintenance Mode
 
-Maintenance mode for an instance can be toggled while working locally. Make you're set up to work with instances on you machine before running any of the commands below.
+Instances can be put on maintenance mode using [tutor-contrib-k8s-maintenance](https://github.com/open-craft/tutor-contrib-k8s-maintenance) plugin. It will override the Caddy config to route all requests to a static HTML page.
+All the pods, services, ingress and certs will remain untouched, avoiding resource churning. This is especially helpful for upgrades, as it allows everything like Drydock init jobs to run without disruption.
 
-Maintenance pages are set up to work from any S3-compatible bucket in order to allow operators to change the content without needing to modify the cluster. The maintenance mode requires [tutor-contrib-grove](https://gitlab.com/opencraft/dev/tutor-contrib-grove) to be set up.
-
-To deploy a maintenance page:
-
-1. Create an S3-compatible bucket and make sure that it's not publicly readable. In the bucket place a file, named `maintenance-mode.html`. When maintenance mode is enabled, this file will be served instead of your LMS or Studio pages.
-2. Once done, add the configuration `GROVE_MAINTENANCE_S3_BUCKET_ROOT_URL` to your `config.yml`. The value should be your bucket's fully qualified URL (eg. `https://grove-maintenance.ams3.digitaloceanspaces.com/`).
-3. Maintenance mode can then be enable with the command: `./tutor [instance-name] maintenance-mode --enable`, executed from the `./control` directory.
-   1. Disabling maintenance mode is similar and can be accomplished by executing `./tutor [instance-name] maintenance-mode --disable` within the `./control` directory.
+See the plugin's documentation for usage and customization details.
 
 ## 404 pages
 
@@ -33,14 +27,9 @@ When your if your instance is ready, this page will not be rendered for any 404'
     ./kubectl rollout restart deployment -nkube-system ingress-nginx-defaultbackend
     ```
 
-## 5xx error pages
-
-These pages work like the maintenance pages in that they have to point to an S3 bucket.
-
-In order to enable custom error pages, just set the `GROVE_SERVER_ERROR_S3_BUCKET_ROOT_URL` to your S3 bucket's URL. Once added, the file `server-error.html` will be displayed for any 5xx error that cannot be handled by the LMS/CMS.
-
 ## Related Documentation
 
+- [tutor-contrib-k8s-maintenance](https://github.com/open-craft/tutor-contrib-k8s-maintenance/tree/main) - Maintenance Tutor Plugin.
 - [User Guides Overview](index.md) -  All user guides
 - [Instance Configuration](../instances/configuration.md) -  Config and manifests
 - [Instance Provisioning](../instances/provisioning.md) -  Instance layout and ArgoCD
